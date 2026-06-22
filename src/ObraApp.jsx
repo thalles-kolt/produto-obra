@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Cell,
   PieChart, Pie, Tooltip,
@@ -68,6 +68,17 @@ const SNAP_ORCAMENTO = {
   "Acabamentos": 472355.44, "Externos e Lazer": 105186.0,
 };
 
+// ─── RESPONSIVE ───
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 640);
+  useEffect(() => {
+    const h = () => setIsMobile(window.innerWidth < 640);
+    window.addEventListener("resize", h);
+    return () => window.removeEventListener("resize", h);
+  }, []);
+  return isMobile;
+}
+
 // ─── HELPERS ───
 const brl = (n, dec = 0) => "R$ " + Number(n || 0).toLocaleString("pt-BR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
 const brlK = (n) => n >= 1000000 ? "R$ " + (n / 1000000).toFixed(2).replace(".", ",") + "M" : n >= 1000 ? "R$ " + (n / 1000).toFixed(0) + "k" : brl(n);
@@ -136,6 +147,7 @@ export default function ObraApp() {
   const [model, setModel] = useState(null);
   const [status, setStatus] = useState("loading");
   const [page, setPage] = useState("home");
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     let alive = true;
@@ -168,11 +180,11 @@ export default function ObraApp() {
         input, select { font-family: inherit; outline: none; }
       `}</style>
 
-      <Nav page={page} setPage={setPage} status={status} />
+      <Nav page={page} setPage={setPage} status={status} isMobile={isMobile} />
 
-      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "26px 20px 80px" }}>
-        {page === "home" && <HomePage model={model} setPage={setPage} />}
-        {page === "despesas" && <DespesasPage model={model} />}
+      <div style={{ maxWidth: 1080, margin: "0 auto", padding: isMobile ? "20px 16px 80px" : "26px 20px 80px" }}>
+        {page === "home" && <HomePage model={model} setPage={setPage} isMobile={isMobile} />}
+        {page === "despesas" && <DespesasPage model={model} isMobile={isMobile} />}
         {page === "maoobra" && <MaoObraPage model={model} />}
         {page === "progresso" && <ProgressoPage model={model} />}
       </div>
@@ -187,33 +199,54 @@ export default function ObraApp() {
 }
 
 // ─── NAV ───
-function Nav({ page, setPage, status }) {
+function Nav({ page, setPage, status, isMobile }) {
   const items = [
     { id: "home", label: "Visão Geral" },
     { id: "despesas", label: "Despesas" },
     { id: "maoobra", label: "Mão de Obra" },
     { id: "progresso", label: "Progresso" },
   ];
+  const logo = (
+    <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+      <div style={{ width: 22, height: 22, background: C.blueprint, borderRadius: 5, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <span style={{ color: "#fff", fontFamily: "'Space Grotesk',sans-serif", fontWeight: 700, fontSize: 13 }}>O</span>
+      </div>
+      <span style={{ fontFamily: "'Space Grotesk',sans-serif", fontWeight: 700, fontSize: 15, color: C.ink, letterSpacing: -0.3 }}>Obra</span>
+    </div>
+  );
+  const navItems = (
+    <nav style={{ display: "flex", gap: 0, overflowX: "auto", WebkitOverflowScrolling: "touch", scrollbarWidth: "none" }}>
+      {items.map((it) => (
+        <button key={it.id} onClick={() => setPage(it.id)} style={{
+          fontFamily: "Inter", fontSize: isMobile ? 13 : 13.5, fontWeight: page === it.id ? 600 : 500,
+          color: page === it.id ? C.blueprint : C.inkSoft, background: "none", border: "none",
+          cursor: "pointer", padding: isMobile ? "12px 10px" : "16px 12px", whiteSpace: "nowrap",
+          borderBottom: page === it.id ? `2px solid ${C.blueprint}` : "2px solid transparent", marginBottom: -1, flexShrink: 0,
+        }}>{it.label}</button>
+      ))}
+    </nav>
+  );
+
+  if (isMobile) {
+    return (
+      <div style={{ background: C.panel, borderBottom: `1px solid ${C.line}`, position: "sticky", top: 0, zIndex: 50 }}>
+        <div style={{ padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          {logo}
+          <StatusPill status={status} />
+        </div>
+        <div style={{ borderTop: `1px solid ${C.line}`, paddingLeft: 4 }}>
+          {navItems}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={{ background: C.panel, borderBottom: `1px solid ${C.line}`, position: "sticky", top: 0, zIndex: 50 }}>
-      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "0 20px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 26, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 9, padding: "14px 0" }}>
-            <div style={{ width: 22, height: 22, background: C.blueprint, borderRadius: 5, display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <span style={{ color: "#fff", fontFamily: "'Space Grotesk',sans-serif", fontWeight: 700, fontSize: 13 }}>O</span>
-            </div>
-            <span style={{ fontFamily: "'Space Grotesk',sans-serif", fontWeight: 700, fontSize: 15, color: C.ink, letterSpacing: -0.3 }}>Obra</span>
-          </div>
-          <nav style={{ display: "flex", gap: 2 }}>
-            {items.map((it) => (
-              <button key={it.id} onClick={() => setPage(it.id)} style={{
-                fontFamily: "Inter", fontSize: 13.5, fontWeight: page === it.id ? 600 : 500,
-                color: page === it.id ? C.blueprint : C.inkSoft, background: "none", border: "none",
-                cursor: "pointer", padding: "16px 12px", position: "relative",
-                borderBottom: page === it.id ? `2px solid ${C.blueprint}` : "2px solid transparent", marginBottom: -1,
-              }}>{it.label}</button>
-            ))}
-          </nav>
+      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "0 20px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 26 }}>
+          <div style={{ padding: "14px 0" }}>{logo}</div>
+          {navItems}
         </div>
         <StatusPill status={status} />
       </div>
@@ -222,52 +255,79 @@ function Nav({ page, setPage, status }) {
 }
 
 // ─── PÁGINA: HOME ───
-function HomePage({ model, setPage }) {
+function HomePage({ model, setPage, isMobile }) {
   const pctGeral = model.totalOrcado > 0 ? (model.totalRealizado / model.totalOrcado) * 100 : 0;
   const saldo = model.totalOrcado - model.totalRealizado;
   return (
     <>
-      <header style={{ marginBottom: 26 }}>
+      <header style={{ marginBottom: isMobile ? 20 : 26 }}>
         <div style={eyebrow}>Gestão de Obra · Residência</div>
-        <h1 style={{ fontFamily: "'Space Grotesk',sans-serif", fontSize: 28, fontWeight: 700, color: C.ink, letterSpacing: -0.8, marginTop: 6 }}>Visão Geral</h1>
+        <h1 style={{ fontFamily: "'Space Grotesk',sans-serif", fontSize: isMobile ? 24 : 28, fontWeight: 700, color: C.ink, letterSpacing: -0.8, marginTop: 6 }}>Visão Geral</h1>
       </header>
 
+      {/* Card hero: orçado + gasto + saldo */}
       <section style={{ ...panel, padding: 0, overflow: "hidden", marginBottom: 18 }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr" }}>
-          <div style={{ padding: "26px 28px", borderRight: `1px solid ${C.line}` }}>
-            <div style={miniLabel}>Total da obra · orçado</div>
-            <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 34, fontWeight: 700, color: C.ink, letterSpacing: -1.5, marginTop: 4, marginBottom: 20 }}>{brl(model.totalOrcado, 2)}</div>
-            <div style={{ position: "relative", height: 14, background: C.paper, borderRadius: 3, overflow: "hidden", border: `1px solid ${C.line}` }}>
-              <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.min(pctGeral, 100)}%`, background: C.blueprint, transition: "width 0.8s ease" }} />
+        {isMobile ? (
+          <div>
+            <div style={{ padding: "20px 20px 16px" }}>
+              <div style={miniLabel}>Total da obra · orçado</div>
+              <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 28, fontWeight: 700, color: C.ink, letterSpacing: -1.2, marginTop: 4, marginBottom: 16 }}>{brl(model.totalOrcado, 2)}</div>
+              <div style={{ position: "relative", height: 14, background: C.paper, borderRadius: 3, overflow: "hidden", border: `1px solid ${C.line}` }}>
+                <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.min(pctGeral, 100)}%`, background: C.blueprint, transition: "width 0.8s ease" }} />
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8 }}>
+                <span style={{ fontFamily: "JetBrains Mono", fontSize: 12, color: C.blueprint, fontWeight: 700 }}>{pctGeral.toFixed(1)}% executado</span>
+                <span style={{ fontFamily: "JetBrains Mono", fontSize: 12, color: C.inkSoft }}>{brl(model.totalRealizado, 0)}</span>
+              </div>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8 }}>
-              <span style={{ fontFamily: "JetBrains Mono", fontSize: 12, color: C.blueprint, fontWeight: 700 }}>{pctGeral.toFixed(1)}% executado</span>
-              <span style={{ fontFamily: "JetBrains Mono", fontSize: 12, color: C.inkSoft }}>{brl(model.totalRealizado, 0)}</span>
+            <div style={{ borderTop: `1px solid ${C.line}`, display: "grid", gridTemplateColumns: "1fr 1fr" }}>
+              <div style={{ padding: "14px 20px", borderRight: `1px solid ${C.line}` }}>
+                <div style={miniLabel}>Gasto</div>
+                <div style={{ fontFamily: "JetBrains Mono", fontSize: 17, fontWeight: 700, color: C.orange, marginTop: 4 }}>{brl(model.totalRealizado, 2)}</div>
+              </div>
+              <div style={{ padding: "14px 20px" }}>
+                <div style={miniLabel}>Saldo</div>
+                <div style={{ fontFamily: "JetBrains Mono", fontSize: 17, fontWeight: 700, color: C.green, marginTop: 4 }}>{brl(saldo, 2)}</div>
+              </div>
             </div>
           </div>
-          <div style={{ display: "grid", gridTemplateRows: "1fr 1fr" }}>
-            <div style={{ padding: "18px 24px", borderBottom: `1px solid ${C.line}` }}>
-              <div style={miniLabel}>Gasto até agora</div>
-              <div style={{ fontFamily: "JetBrains Mono", fontSize: 22, fontWeight: 700, color: C.orange, marginTop: 4 }}>{brl(model.totalRealizado, 2)}</div>
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr" }}>
+            <div style={{ padding: "26px 28px", borderRight: `1px solid ${C.line}` }}>
+              <div style={miniLabel}>Total da obra · orçado</div>
+              <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 34, fontWeight: 700, color: C.ink, letterSpacing: -1.5, marginTop: 4, marginBottom: 20 }}>{brl(model.totalOrcado, 2)}</div>
+              <div style={{ position: "relative", height: 14, background: C.paper, borderRadius: 3, overflow: "hidden", border: `1px solid ${C.line}` }}>
+                <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.min(pctGeral, 100)}%`, background: C.blueprint, transition: "width 0.8s ease" }} />
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8 }}>
+                <span style={{ fontFamily: "JetBrains Mono", fontSize: 12, color: C.blueprint, fontWeight: 700 }}>{pctGeral.toFixed(1)}% executado</span>
+                <span style={{ fontFamily: "JetBrains Mono", fontSize: 12, color: C.inkSoft }}>{brl(model.totalRealizado, 0)}</span>
+              </div>
             </div>
-            <div style={{ padding: "18px 24px" }}>
-              <div style={miniLabel}>Saldo disponível</div>
-              <div style={{ fontFamily: "JetBrains Mono", fontSize: 22, fontWeight: 700, color: C.green, marginTop: 4 }}>{brl(saldo, 2)}</div>
+            <div style={{ display: "grid", gridTemplateRows: "1fr 1fr" }}>
+              <div style={{ padding: "18px 24px", borderBottom: `1px solid ${C.line}` }}>
+                <div style={miniLabel}>Gasto até agora</div>
+                <div style={{ fontFamily: "JetBrains Mono", fontSize: 22, fontWeight: 700, color: C.orange, marginTop: 4 }}>{brl(model.totalRealizado, 2)}</div>
+              </div>
+              <div style={{ padding: "18px 24px" }}>
+                <div style={miniLabel}>Saldo disponível</div>
+                <div style={{ fontFamily: "JetBrains Mono", fontSize: 22, fontWeight: 700, color: C.green, marginTop: 4 }}>{brl(saldo, 2)}</div>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </section>
 
       <section style={{ ...panel, marginBottom: 18 }}>
-        <SectionTitle n="01" title="Orçado vs. Realizado por fase" action={<LinkBtn onClick={() => setPage("despesas")}>ver despesas →</LinkBtn>} />
+        <SectionTitle n="01" title="Orçado vs. Realizado por fase" action={<LinkBtn onClick={() => setPage("despesas")}>ver despesas →</LinkBtn>} isMobile={isMobile} />
         <div style={{ marginTop: 18, display: "flex", flexDirection: "column", gap: 16 }}>
-          {model.fases.map((f) => <PhaseBar key={f.fase} f={f} />)}
+          {model.fases.map((f) => <PhaseBar key={f.fase} f={f} isMobile={isMobile} />)}
         </div>
       </section>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
+      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 18 }}>
         <section style={panel}>
-          <SectionTitle n="02" title="Evolução mensal" />
+          <SectionTitle n="02" title="Evolução mensal" isMobile={isMobile} />
           <div style={{ height: 190, marginTop: 14 }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={model.meses} margin={{ top: 6, right: 6, left: -12, bottom: 0 }}>
@@ -281,9 +341,9 @@ function HomePage({ model, setPage }) {
         </section>
 
         <section style={panel}>
-          <SectionTitle n="03" title="Composição por categoria" />
+          <SectionTitle n="03" title="Composição por categoria" isMobile={isMobile} />
           <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 14 }}>
-            <div style={{ width: 124, height: 124 }}>
+            <div style={{ width: 124, height: 124, flexShrink: 0 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={model.categorias} dataKey="valor" nameKey="nome" cx="50%" cy="50%" innerRadius={36} outerRadius={60} paddingAngle={2}>
@@ -293,7 +353,7 @@ function HomePage({ model, setPage }) {
                 </PieChart>
               </ResponsiveContainer>
             </div>
-            <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
               {model.categorias.map((c) => {
                 const tot = model.categorias.reduce((s, x) => s + x.valor, 0);
                 return (
@@ -313,7 +373,7 @@ function HomePage({ model, setPage }) {
 }
 
 // ─── PÁGINA: DESPESAS (lista filtrada) ───
-function DespesasPage({ model }) {
+function DespesasPage({ model, isMobile }) {
   const [busca, setBusca] = useState("");
   const [fase, setFase] = useState("Todas");
   const [cat, setCat] = useState("Todas");
@@ -340,7 +400,7 @@ function DespesasPage({ model }) {
     <>
       <header style={{ marginBottom: 20 }}>
         <div style={eyebrow}>Detalhamento</div>
-        <h1 style={{ fontFamily: "'Space Grotesk',sans-serif", fontSize: 28, fontWeight: 700, color: C.ink, letterSpacing: -0.8, marginTop: 6 }}>Despesas</h1>
+        <h1 style={{ fontFamily: "'Space Grotesk',sans-serif", fontSize: isMobile ? 24 : 28, fontWeight: 700, color: C.ink, letterSpacing: -0.8, marginTop: 6 }}>Despesas</h1>
       </header>
 
       {/* Filtros */}
@@ -475,19 +535,30 @@ function ProgressoPage({ model }) {
 }
 
 // ─── SUBCOMPONENTES ───
-function PhaseBar({ f }) {
+function PhaseBar({ f, isMobile }) {
   const pctFill = Math.min(f.pct, 100);
   const barColor = f.estourou || f.pct > 85 ? C.orange : C.blueprint;
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 7 }}>
-        <span style={{ fontFamily: "'Space Grotesk',sans-serif", fontSize: 14, fontWeight: 600, color: C.ink }}>
-          {f.curto}
-          {f.estourou && <span style={{ marginLeft: 8, fontFamily: "Inter", fontSize: 10, fontWeight: 600, color: C.orange, background: C.orangeSoft, padding: "2px 7px", borderRadius: 4 }}>ESTOUROU</span>}
-          {!f.estourou && f.realizado === 0 && <span style={{ marginLeft: 8, fontFamily: "Inter", fontSize: 10, fontWeight: 500, color: C.concrete, background: C.paper, padding: "2px 7px", borderRadius: 4 }}>não iniciada</span>}
-        </span>
-        <span style={{ fontFamily: "JetBrains Mono", fontSize: 12, color: C.inkSoft }}>{brl(f.realizado, 0)} <span style={{ color: C.concrete }}>/ {brl(f.orcado, 0)}</span></span>
-      </div>
+      {isMobile ? (
+        <div style={{ marginBottom: 7 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 3 }}>
+            <span style={{ fontFamily: "'Space Grotesk',sans-serif", fontSize: 14, fontWeight: 600, color: C.ink }}>{f.curto}</span>
+            {f.estourou && <span style={{ fontFamily: "Inter", fontSize: 9.5, fontWeight: 600, color: C.orange, background: C.orangeSoft, padding: "1px 6px", borderRadius: 4 }}>ESTOUROU</span>}
+            {!f.estourou && f.realizado === 0 && <span style={{ fontFamily: "Inter", fontSize: 9.5, fontWeight: 500, color: C.concrete, background: C.paper, padding: "1px 6px", borderRadius: 4 }}>não iniciada</span>}
+          </div>
+          <span style={{ fontFamily: "JetBrains Mono", fontSize: 11, color: C.inkSoft }}>{brl(f.realizado, 0)} <span style={{ color: C.concrete }}>/ {brl(f.orcado, 0)}</span></span>
+        </div>
+      ) : (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 7 }}>
+          <span style={{ fontFamily: "'Space Grotesk',sans-serif", fontSize: 14, fontWeight: 600, color: C.ink }}>
+            {f.curto}
+            {f.estourou && <span style={{ marginLeft: 8, fontFamily: "Inter", fontSize: 10, fontWeight: 600, color: C.orange, background: C.orangeSoft, padding: "2px 7px", borderRadius: 4 }}>ESTOUROU</span>}
+            {!f.estourou && f.realizado === 0 && <span style={{ marginLeft: 8, fontFamily: "Inter", fontSize: 10, fontWeight: 500, color: C.concrete, background: C.paper, padding: "2px 7px", borderRadius: 4 }}>não iniciada</span>}
+          </span>
+          <span style={{ fontFamily: "JetBrains Mono", fontSize: 12, color: C.inkSoft }}>{brl(f.realizado, 0)} <span style={{ color: C.concrete }}>/ {brl(f.orcado, 0)}</span></span>
+        </div>
+      )}
       <div style={{ position: "relative", height: 22, background: C.paper, borderRadius: 4, overflow: "hidden", border: `1px solid ${C.line}` }}>
         <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${pctFill}%`, background: barColor, transition: "width 0.8s ease", display: "flex", alignItems: "center", justifyContent: "flex-end", paddingRight: 8 }}>
           {f.pct >= 12 && <span style={{ fontFamily: "JetBrains Mono", fontSize: 11, fontWeight: 700, color: "#fff" }}>{f.pct.toFixed(0)}%</span>}
@@ -497,12 +568,12 @@ function PhaseBar({ f }) {
     </div>
   );
 }
-function SectionTitle({ n, title, action }) {
+function SectionTitle({ n, title, action, isMobile }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: `1px solid ${C.line}`, paddingBottom: 12 }}>
+    <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", borderBottom: `1px solid ${C.line}`, paddingBottom: 12, flexWrap: "wrap", gap: 6 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <span style={{ fontFamily: "JetBrains Mono", fontSize: 11, color: C.blueprint, fontWeight: 700, letterSpacing: 1 }}>{n}</span>
-        <h2 style={{ fontFamily: "'Space Grotesk',sans-serif", fontSize: 15, fontWeight: 600, color: C.ink }}>{title}</h2>
+        <h2 style={{ fontFamily: "'Space Grotesk',sans-serif", fontSize: isMobile ? 14 : 15, fontWeight: 600, color: C.ink }}>{title}</h2>
       </div>
       {action}
     </div>
