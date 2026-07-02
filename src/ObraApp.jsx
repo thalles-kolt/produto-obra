@@ -90,6 +90,9 @@ const monthLabel = (iso) => {
 const fmtData = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split("-"); return d ? `${d}/${m}` : iso; };
 
 function buildModel(despesas, maoObra, progresso, orcamentoMap) {
+  // _idx preserva a ordem de lançamento na planilha — usado como desempate
+  // na ordenação por data (datas iguais são comuns, a automação usa data padrão)
+  despesas = despesas.map((d, i) => ({ ...d, _idx: i }));
   const realizadoPorFase = {}; PHASE_ORDER.forEach((f) => (realizadoPorFase[f] = 0));
   despesas.forEach((d) => { if (realizadoPorFase[d.fase] !== undefined) realizadoPorFase[d.fase] += d.valor; });
   maoObra.forEach((m) => { if (realizadoPorFase[m.fase] !== undefined) realizadoPorFase[m.fase] += m.pago; });
@@ -258,6 +261,11 @@ function Nav({ page, setPage, status, isMobile }) {
 function HomePage({ model, setPage, isMobile }) {
   const pctGeral = model.totalOrcado > 0 ? (model.totalRealizado / model.totalOrcado) * 100 : 0;
   const saldo = model.totalOrcado - model.totalRealizado;
+  const ultimas = useMemo(() =>
+    [...model.despesas]
+      .sort((a, b) => String(b.data).slice(0, 10).localeCompare(String(a.data).slice(0, 10)) || (b._idx - a._idx))
+      .slice(0, 5),
+    [model]);
   return (
     <>
       <header style={{ marginBottom: isMobile ? 20 : 26 }}>
@@ -318,8 +326,17 @@ function HomePage({ model, setPage, isMobile }) {
         )}
       </section>
 
+      {/* Últimos lançamentos */}
+      <section style={{ ...panel, padding: 0, overflow: "hidden", marginBottom: 18 }}>
+        <div style={{ padding: isMobile ? "16px 18px 0" : "20px 24px 0" }}>
+          <SectionTitle n="01" title="Últimos lançamentos" action={<LinkBtn onClick={() => setPage("despesas")}>ver todas →</LinkBtn>} isMobile={isMobile} />
+        </div>
+        {ultimas.length === 0 && <EmptyState texto="Nenhuma despesa lançada ainda." />}
+        {ultimas.map((d, i) => <DespesaRow key={i} d={d} last={i === ultimas.length - 1} />)}
+      </section>
+
       <section style={{ ...panel, marginBottom: 18 }}>
-        <SectionTitle n="01" title="Orçado vs. Realizado por fase" action={<LinkBtn onClick={() => setPage("despesas")}>ver despesas →</LinkBtn>} isMobile={isMobile} />
+        <SectionTitle n="02" title="Orçado vs. Realizado por fase" action={<LinkBtn onClick={() => setPage("despesas")}>ver despesas →</LinkBtn>} isMobile={isMobile} />
         <div style={{ marginTop: 18, display: "flex", flexDirection: "column", gap: 16 }}>
           {model.fases.map((f) => <PhaseBar key={f.fase} f={f} isMobile={isMobile} />)}
         </div>
@@ -327,7 +344,7 @@ function HomePage({ model, setPage, isMobile }) {
 
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 18 }}>
         <section style={panel}>
-          <SectionTitle n="02" title="Evolução mensal" isMobile={isMobile} />
+          <SectionTitle n="03" title="Evolução mensal" isMobile={isMobile} />
           <div style={{ height: 190, marginTop: 14 }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={model.meses} margin={{ top: 6, right: 6, left: -12, bottom: 0 }}>
@@ -341,7 +358,7 @@ function HomePage({ model, setPage, isMobile }) {
         </section>
 
         <section style={panel}>
-          <SectionTitle n="03" title="Composição por categoria" isMobile={isMobile} />
+          <SectionTitle n="04" title="Composição por categoria" isMobile={isMobile} />
           <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 14 }}>
             <div style={{ width: 124, height: 124, flexShrink: 0 }}>
               <ResponsiveContainer width="100%" height="100%">
@@ -389,8 +406,8 @@ function DespesasPage({ model, isMobile }) {
       const okCat = cat === "Todas" || d.categoria === cat;
       return okBusca && okFase && okCat;
     });
-    if (ordem === "valor") arr = [...arr].sort((a, b) => b.valor - a.valor);
-    else arr = [...arr].sort((a, b) => String(b.data).localeCompare(String(a.data)));
+    if (ordem === "valor") arr = [...arr].sort((a, b) => (b.valor - a.valor) || (b._idx - a._idx));
+    else arr = [...arr].sort((a, b) => String(b.data).slice(0, 10).localeCompare(String(a.data).slice(0, 10)) || (b._idx - a._idx));
     return arr;
   }, [model, busca, fase, cat, ordem]);
 
@@ -429,24 +446,7 @@ function DespesasPage({ model, isMobile }) {
       {/* Lista */}
       <div style={{ ...panel, padding: 0, overflow: "hidden" }}>
         {filtradas.length === 0 && <EmptyState texto="Nenhuma despesa encontrada com esses filtros." />}
-        {filtradas.map((d, i) => (
-          <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "13px 18px", borderBottom: i < filtradas.length - 1 ? `1px solid ${C.line}` : "none" }}>
-            <span style={{ width: 8, height: 8, borderRadius: 2, background: CAT_COLORS[d.categoria] || C.concrete, flexShrink: 0 }} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontFamily: "Inter", fontSize: 14, fontWeight: 600, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{d.descricao}</div>
-              <div style={{ display: "flex", gap: 8, marginTop: 3, flexWrap: "wrap", alignItems: "center" }}>
-                <span style={{ fontFamily: "JetBrains Mono", fontSize: 10.5, color: C.concrete }}>{d.categoria}</span>
-                {d.fornecedor && <span style={meta}>· {d.fornecedor}</span>}
-                {d.tipo === "Recorrente" && <span style={{ fontFamily: "Inter", fontSize: 9.5, fontWeight: 600, color: C.blueprint, background: C.blueprintSoft, padding: "1px 6px", borderRadius: 4 }}>RECORRENTE</span>}
-                {d.frete === "Sim" && <span style={{ fontFamily: "Inter", fontSize: 9.5, fontWeight: 600, color: C.orange, background: C.orangeSoft, padding: "1px 6px", borderRadius: 4 }}>+ FRETE</span>}
-              </div>
-            </div>
-            <div style={{ textAlign: "right", flexShrink: 0 }}>
-              <div style={{ fontFamily: "JetBrains Mono", fontSize: 14, fontWeight: 700, color: C.ink }}>{brl(d.valor, 2)}</div>
-              <div style={{ fontFamily: "JetBrains Mono", fontSize: 10, color: C.concrete, marginTop: 2 }}>{fmtData(d.data)}</div>
-            </div>
-          </div>
-        ))}
+        {filtradas.map((d, i) => <DespesaRow key={i} d={d} last={i === filtradas.length - 1} />)}
       </div>
     </>
   );
@@ -535,6 +535,26 @@ function ProgressoPage({ model }) {
 }
 
 // ─── SUBCOMPONENTES ───
+function DespesaRow({ d, last }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "13px 18px", borderBottom: last ? "none" : `1px solid ${C.line}` }}>
+      <span style={{ width: 8, height: 8, borderRadius: 2, background: CAT_COLORS[d.categoria] || C.concrete, flexShrink: 0 }} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontFamily: "Inter", fontSize: 14, fontWeight: 600, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{d.descricao}</div>
+        <div style={{ display: "flex", gap: 8, marginTop: 3, flexWrap: "wrap", alignItems: "center" }}>
+          <span style={{ fontFamily: "JetBrains Mono", fontSize: 10.5, color: C.concrete }}>{d.categoria}</span>
+          {d.fornecedor && <span style={meta}>· {d.fornecedor}</span>}
+          {d.tipo === "Recorrente" && <span style={{ fontFamily: "Inter", fontSize: 9.5, fontWeight: 600, color: C.blueprint, background: C.blueprintSoft, padding: "1px 6px", borderRadius: 4 }}>RECORRENTE</span>}
+          {d.frete === "Sim" && <span style={{ fontFamily: "Inter", fontSize: 9.5, fontWeight: 600, color: C.orange, background: C.orangeSoft, padding: "1px 6px", borderRadius: 4 }}>+ FRETE</span>}
+        </div>
+      </div>
+      <div style={{ textAlign: "right", flexShrink: 0 }}>
+        <div style={{ fontFamily: "JetBrains Mono", fontSize: 14, fontWeight: 700, color: C.ink }}>{brl(d.valor, 2)}</div>
+        <div style={{ fontFamily: "JetBrains Mono", fontSize: 10, color: C.concrete, marginTop: 2 }}>{fmtData(d.data)}</div>
+      </div>
+    </div>
+  );
+}
 function PhaseBar({ f, isMobile }) {
   const pctFill = Math.min(f.pct, 100);
   const barColor = f.estourou || f.pct > 85 ? C.orange : C.blueprint;
